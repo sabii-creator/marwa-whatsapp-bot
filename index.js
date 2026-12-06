@@ -172,7 +172,20 @@ async function main() {
         text,
       });
       if (reply) {
-        await sock.sendMessage(msg.key.remoteJid, { text: reply }, { quoted: msg });
+        if (typeof reply === 'object' && reply.document) {
+          await sock.sendMessage(
+            msg.key.remoteJid,
+            {
+              document: reply.document.buffer,
+              mimetype: reply.document.mimetype,
+              fileName: reply.document.fileName,
+              caption: reply.document.caption || reply.text,
+            },
+            { quoted: msg }
+          );
+        } else {
+          await sock.sendMessage(msg.key.remoteJid, { text: String(reply) }, { quoted: msg });
+        }
       }
     },
   });

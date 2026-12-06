@@ -1,6 +1,7 @@
 import { maskPhone, normalizePhone } from '../config/settings.js';
 import { calculateBillOutstanding, calculateBillTotal, formatInr } from '../integrations/marwaClient.js';
 import { DuplicateMessageGuard, SlidingWindowRateLimiter, sanitizeInput } from './security.js';
+import { buildBuildingStatementPdf, buildPersonStatementPdf } from './statementPdf.js';
 
 const ALL_COMMANDS = new Set([
   'HI',
@@ -382,58 +383,47 @@ export class MarwaBotHandler {
     return lines.join('\n');
   }
 
-  #formatPersonStatement(portfolio, tenant) {
+  async #formatPersonStatement(portfolio, tenant) {
     const bills = this.marwaClient.getTenantBills(portfolio, tenant);
     const totalBilled = bills.reduce((s, b) => s + calculateBillTotal(b), 0);
     const totalPaid = bills.reduce((s, b) => s + Number(b?.paidAmount || 0), 0);
     const totalDue = Math.max(0, totalBilled - totalPaid);
 
-    const lines = [
-      `STATEMENT: ${tenant.name}`,
-      `Property: ${tenant.building} (${tenant.unit}) | Monthly Rent: ${formatInr(tenant.rent || 0)}`,
-      `Status: ${tenant.status} | Move-in: ${tenant.moveIn || 'N/A'}`,
-      '---',
-    ];
+    const summary =
+      `STATEMENT: ${tenant.name}\n` +
+      `Property: ${tenant.building} (${tenant.unit}) | Monthly Rent: ${formatInr(tenant.rent || 0)}\n` +
+      `Total Billed: ${formatInr(totalBilled)} | Paid: ${formatInr(totalPaid)} | Outstanding Balance: ${formatInr(totalDue)}`;
 
-    if (bills.length === 0) {
-      lines.push('No bills recorded.');
-    } else {
-      for (const b of bills.slice(-10)) {
-        const total = calculateBillTotal(b);
-        const paid = Number(b?.paidAmount || 0);
-        const due = Math.max(0, total - paid);
-        lines.push(
-          `* ${b.period}: Total ${formatInr(total)} | Paid ${formatInr(paid)} | Bal ${formatInr(due)} (${b.status})`
-        );
-      }
-    }
-
-    lines.push('---');
-    lines.push(`Total Billed: ${formatInr(totalBilled)}`);
-    lines.push(`Total Paid: ${formatInr(totalPaid)}`);
-    lines.push(`Outstanding Balance: ${formatInr(totalDue)}`);
-    return lines.join('\n');
+    const safeName = String(tenant.name || 'tenant').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const pdfBuffer = await buildPersonStatementPdf(tenant, bills);
+    return {
+      text: summary,
+      document: {
+        buffer: pdfBuffer,
+        mimetype: 'application/pdf',
+        fileName: `Statement_${safeName}.pdf`,
+        caption: summary,
+      },
+    };
   }
 
-  #formatBuildingStatement(stmt) {
-    const lines = [
-      `BUILDING STATEMENT: ${stmt.building}`,
-      `Active Tenants: ${stmt.activeTenants} / ${stmt.totalTenants}`,
-      `Total Bills: ${stmt.billCount}`,
-      '---',
-      `Total Billed: ${formatInr(stmt.totalBilled)}`,
-      `Total Collected: ${formatInr(stmt.totalCollected)}`,
-      `Total Pending: ${formatInr(stmt.totalPending)}`,
-      `Expenses: ${formatInr(stmt.totalExpenses)}`,
-      `Net (Collected - Expenses): ${formatInr(stmt.netBalance)}`,
-    ];
-    if (stmt.recentBills.length > 0) {
-      lines.push('Recent Bills:');
-      for (const b of stmt.recentBills.slice(-5)) {
-        lines.push(`* ${b.tenant} (${b.unit}) - ${b.period}: Paid ${formatInr(b.paidAmount || 0)} (${b.status})`);
-      }
-    }
-    return lines.join('\n');
+  async #formatBuildingStatement(stmt) {
+    const summary =
+      `BUILDING STATEMENT: ${stmt.building}\n` +
+      `Active Tenants: ${stmt.activeTenants}/${stmt.totalTenants} | Bills: ${stmt.billCount}\n` +
+      `Collected: ${formatInr(stmt.totalCollected)} | Pending: ${formatInr(stmt.totalPending)} | Expenses: ${formatInr(stmt.totalExpenses)} | Net: ${formatInr(stmt.netBalance)}`;
+
+    const safeBuilding = String(stmt.building || 'building').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const pdfBuffer = await buildBuildingStatementPdf(stmt);
+    return {
+      text: summary,
+      document: {
+        buffer: pdfBuffer,
+        mimetype: 'application/pdf',
+        fileName: `Building_Statement_${safeBuilding}.pdf`,
+        caption: summary,
+      },
+    };
   }
 
   #formatBalance(portfolio, tenants) {

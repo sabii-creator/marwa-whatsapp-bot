@@ -304,8 +304,10 @@ test('9. Interactive /statement supports admin person & building flows and tenan
     assert.match(s2, /Enter the tenant name/);
 
     const s3 = await bot.handleIncoming({ messageId: 'st3', senderJid: '919000009999@s.whatsapp.net', text: 'Alice' });
-    assert.match(s3, /STATEMENT: Alice Mock/);
-    assert.match(s3, /Outstanding Balance: Rs\. 1,600/);
+    assert.match(s3.text, /STATEMENT: Alice Mock/);
+    assert.match(s3.text, /Outstanding Balance: Rs\. 1,600/);
+    assert.equal(Buffer.isBuffer(s3.document?.buffer), true);
+    assert.equal(s3.document.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
 
     // Admin chooses Building statement
     await bot.handleIncoming({ messageId: 'st4', senderJid: '919000009999@s.whatsapp.net', text: '/statement' });
@@ -313,14 +315,17 @@ test('9. Interactive /statement supports admin person & building flows and tenan
     assert.match(b2, /Which building/);
 
     const b3 = await bot.handleIncoming({ messageId: 'st6', senderJid: '919000009999@s.whatsapp.net', text: 'Kidaren New' });
-    assert.match(b3, /BUILDING STATEMENT: Kidaren New/);
-    assert.match(b3, /Total Collected: Rs\. 1,500/);
+    assert.match(b3.text, /BUILDING STATEMENT: Kidaren New/);
+    assert.match(b3.text, /Collected: Rs\. 1,500/);
+    assert.equal(Buffer.isBuffer(b3.document?.buffer), true);
+    assert.equal(b3.document.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
 
     // Verified tenant gets only their own statement confirmation
     const t1 = await bot.handleIncoming({ messageId: 'st7', senderJid: '919000000001@s.whatsapp.net', text: '/statement' });
     assert.match(t1, /Alice Mock/);
     const t2 = await bot.handleIncoming({ messageId: 'st8', senderJid: '919000000001@s.whatsapp.net', text: 'YES' });
-    assert.match(t2, /STATEMENT: Alice Mock/);
+    assert.match(t2.text, /STATEMENT: Alice Mock/);
+    assert.equal(t2.document.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
 
     // Group commands work when explicit command is used; plain chat in group is ignored
     const grpChat = await bot.handleIncoming({ messageId: 'st9', senderJid: '120363413830183971@g.us', participantJid: '919000009999@s.whatsapp.net', text: 'good morning everyone' });

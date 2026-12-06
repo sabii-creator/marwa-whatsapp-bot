@@ -179,6 +179,7 @@ export class MarwaReadOnlyClient {
       totalExpenses,
       netBalance: totalCollected - totalExpenses,
       recentBills: bills.slice(-8),
+      allBills: bills,
     };
   }
 }
