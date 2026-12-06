@@ -173,3 +173,55 @@ export async function buildBuildingStatementPdf(stmt) {
     }
   });
 }
+
+export async function buildRentReceiptPdf(bill) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A5', margin: 32 });
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.rect(32, 28, 355, 52).fill('#0f172a');
+    doc.fillColor('#34d399').fontSize(10).font('Helvetica-Bold').text('MARWA RENTAL MANAGEMENT', 46, 38);
+    doc.fillColor('#ffffff').fontSize(15).font('Helvetica-Bold').text('RENT PAYMENT RECEIPT', 46, 53);
+
+    let y = 98;
+    const total = calculateBillTotal(bill);
+    const paid = Number(bill?.paidAmount || 0);
+    const balance = Math.max(0, total - paid);
+
+    const rows = [
+      ['Receipt / Bill ID', bill.id || '-'],
+      ['Tenant Name', bill.tenant || '-'],
+      ['Property & Unit', `${bill.building || '-'} (${bill.unit || '-'})`],
+      ['Billing Period', bill.period || '-'],
+      ['Paid Date', bill.paidDate || new Date().toISOString().slice(0, 10)],
+      ['Monthly Rent', formatInr(bill.amount || 0)],
+      ['Elec / Water', formatInr(bill.elecWater || 0)],
+      ['Discount', formatInr(bill.discount || 0)],
+      ['Total Bill', formatInr(total)],
+      ['Amount Paid', formatInr(paid)],
+      ['Pending Balance', formatInr(balance)],
+      ['Status', String(bill.status || '').toUpperCase()],
+    ];
+
+    for (const [label, val] of rows) {
+      doc.fillColor('#64748b').font('Helvetica').fontSize(9.5).text(label, 36, y);
+      doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(9.5).text(String(val), 180, y, {
+        width: 205,
+        align: 'right',
+      });
+      y += 20;
+    }
+
+    doc.moveTo(32, y + 6).lineTo(387, y + 6).strokeColor('#cbd5e1').stroke();
+    doc.fillColor('#64748b').font('Helvetica').fontSize(8.5).text(
+      'Thank you for your payment. Generated automatically by Marwa Renting.',
+      32,
+      y + 16,
+      { width: 355, align: 'center' }
+    );
+    doc.end();
+  });
+}

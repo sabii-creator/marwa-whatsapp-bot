@@ -204,6 +204,10 @@ test('5. Extra commands (TENANTS, UNPAID, EXPENSES, BUILDINGS, SEARCH, ALERT) an
     assert.equal(alertsSent.length, 1);
     assert.match(alertsSent[0], /Marwa Rental Group Alert/);
 
+    const receiptRes = await bot.handleIncoming({ messageId: 'c6', senderJid: '919000009999@s.whatsapp.net', text: '/receipt Alice' });
+    assert.match(receiptRes.text, /Rent Receipt: Alice Mock/);
+    assert.equal(receiptRes.document.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
+
     const admin = await bot.handleIncoming({ messageId: 'a2', senderJid: '919000009999@s.whatsapp.net', text: 'ADMIN' });
     assert.match(admin, /Admin Rental Portfolio Summary/);
     assert.match(admin, /Collected Revenue: Rs\. 5,500/);

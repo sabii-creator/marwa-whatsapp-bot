@@ -1,7 +1,7 @@
 import { maskPhone, normalizePhone } from '../config/settings.js';
 import { calculateBillOutstanding, calculateBillTotal, formatInr } from '../integrations/marwaClient.js';
 import { DuplicateMessageGuard, SlidingWindowRateLimiter, sanitizeInput } from './security.js';
-import { buildBuildingStatementPdf, buildPersonStatementPdf } from './statementPdf.js';
+import { buildBuildingStatementPdf, buildPersonStatementPdf, buildRentReceiptPdf } from './statementPdf.js';
 
 const ALL_COMMANDS = new Set([
   'HI',
@@ -17,6 +17,8 @@ const ALL_COMMANDS = new Set([
   'HISTORY',
   'PROPERTY',
   'STATEMENT',
+  'RECEIPT',
+  'OVERDUE',
   'TENANTS',
   'UNPAID',
   'EXPENSES',
@@ -135,8 +137,38 @@ export class MarwaBotHandler {
       return this.#formatTenantsList(portfolio, arg);
     }
 
-    if (command === 'UNPAID') {
+    if (command === 'UNPAID' || command === 'OVERDUE') {
       return this.#formatUnpaidList(portfolio);
+    }
+
+    if (command === 'RECEIPT') {
+      const targetTenants = arg
+        ? this.marwaClient.findTenantsByName(portfolio, arg)
+        : this.marwaClient.findTenantsByPhone(portfolio, actorJid);
+      if (targetTenants.length === 0) {
+        return arg
+          ? `No tenant found matching "${arg}".`
+          : 'Usage: /receipt <tenant name>';
+      }
+      const tenant = targetTenants[0];
+      const bills = this.marwaClient.getTenantBills(portfolio, tenant);
+      const paidBills = bills.filter((b) => Number(b?.paidAmount || 0) > 0);
+      const latestPaid = paidBills[paidBills.length - 1] || bills[bills.length - 1];
+      if (!latestPaid) {
+        return `No bills found for ${tenant.name}.`;
+      }
+      const pdfBuffer = await buildRentReceiptPdf(latestPaid);
+      const safeName = String(tenant.name || 'tenant').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const caption = `Rent Receipt: ${tenant.name} (${latestPaid.period}) - Paid ${formatInr(latestPaid.paidAmount || 0)}`;
+      return {
+        text: caption,
+        document: {
+          buffer: pdfBuffer,
+          mimetype: 'application/pdf',
+          fileName: `Receipt_${safeName}_${String(latestPaid.period || '').replace(/\s+/g, '_')}.pdf`,
+          caption,
+        },
+      };
     }
 
     if (command === 'EXPENSES') {
@@ -232,8 +264,9 @@ export class MarwaBotHandler {
       '- HISTORY [name] : Previous payment history\n' +
       '- PROPERTY [name] : Rental property details\n' +
       '- /statement : Interactive person or building statement\n' +
+      '- /receipt [name] : Download PDF rent payment receipt\n' +
       '- TENANTS [building] : List active tenants\n' +
-      '- UNPAID : List all unpaid/pending bills\n' +
+      '- UNPAID / OVERDUE : List all unpaid/pending bills\n' +
       '- EXPENSES : View recent expenses\n' +
       '- BUILDINGS / SUMMARY : Building-wise summary\n' +
       '- SEARCH <name> : Search tenant & balance\n' +
