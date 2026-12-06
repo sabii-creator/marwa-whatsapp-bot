@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: marwa-renting-whatsapp-bot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_WHATSAPP_NUMBER
+        value: "+918797027847"
+      - key: ADMIN_WHATSAPP_NUMBERS
+        value: "+919447817050"
+      - key: MARWA_API_URL
+        value: "https://marwa-renting.vercel.app/api/data"
+      - key: ALERT_GROUP_JID
+        value: "120363413830183971@g.us"

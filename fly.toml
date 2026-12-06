@@ -1,0 +1,13 @@
+app = 'marwa-renting-whatsapp-bot'
+primary_region = 'sin'
+
+[build]
+
+[[mounts]]
+  source = 'marwa_sessions'
+  destination = '/app/sessions'
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1

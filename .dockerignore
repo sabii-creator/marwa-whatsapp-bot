@@ -1,0 +1,7 @@
+node_modules
+logs
+qr
+tests
+reports
+.git
+.env
